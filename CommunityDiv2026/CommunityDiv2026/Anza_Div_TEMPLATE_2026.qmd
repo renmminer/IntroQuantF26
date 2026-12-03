@@ -14,7 +14,7 @@ MCRS Quantitative Methods
 
 ## Summary
 
-The goal of this exercise is to analyze species community data collected near the Steele-Burnand Anza-Borrego Desert Research Center in two locations (a north-facing slope and a south-facing slope) with three different survey methods.
+The goal of this exercise is to analyze species community data collected near the Steele-Burn and Anza-Borrego Desert Research Center in two locations (a north-facing slope and a south-facing slope) with three different survey methods.
 
 All three methods followed the same five replicate 50 meter transects, which were coded by color.
 
@@ -96,7 +96,13 @@ First, make a clean data frame that:
 - For the Point-Intercept, you should have the columns Site, Transect_Color, Species, and Hits.
 
 ```{r}
+#Quad 1 x 1 data 
 
+Quad1x1_raw |> 
+  select(Site, Transect_Color, GC_Species, Percent_Cover) |> 
+  group_by(Transect_Color, GC_Species) |> 
+  summarize(mean_perc_cover = mean(Percent_Cover))
+  
 
 ```
 

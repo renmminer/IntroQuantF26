@@ -115,7 +115,7 @@ Cover_Data_Clean <- Cover_Data |>
   full_join(SpRich_Sums) |> 
   full_join(Habitat) |> 
   full_join(Trees) |>
-  drop_na(Vegetation_perc, perc_dead) |> 
+  drop_na(Vegetation_perc) |> 
   mutate(Salt_Deposit_YN = case_when(
     Salt_Deposit_YN == "Y" ~ 1,
     Salt_Deposit_YN == "N" ~ 0
@@ -131,6 +131,7 @@ Cover_Data_Clean_withSpecies <- Cover_Data_Clean |> full_join(Species_Matrix)
 ### Compute the PCA
 
 ```{r}
+install.packages(factoextra)
 library(factoextra)
 PCA <- prcomp(Cover_Data_Clean[,c(2:8,11)], scale = TRUE, center = TRUE)
 summary(PCA)
@@ -186,6 +187,7 @@ example_NMDS_species <- data.frame(NMDS1 = example_NMDS$species[,1],
 ### Graph
 
 ```{r}
+install.packages(ggrepel)
 library(ggrepel)
 ggplot(example_NMDS_points) + 
   aes(x = NMDS1, y = NMDS2, color = Habitat)+
