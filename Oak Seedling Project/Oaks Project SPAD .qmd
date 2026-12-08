@@ -1,11 +1,14 @@
 ---
-title: "OAKS PROJECT for real this time"
+title: "Coast Live Oak Data Analysis"
 format: html
 editor: visual
 Author: "Ren Miner"
+last modified: 8 Dec 2026
 ---
 
 ## Coast Live Oak Data Analysis
+
+This project aims to understand the relationship between coast live oak (*Q. agrifolia)* seedling health and different environmental factors within the study site in Limestone Canyon, Silverado, California. SPAD values are used as a proxy for seedling health. Environmental factors considered as predictor variables for SPAD are micro-habitat (open space, under adult canopy and under/around dead tree), soil moisture, and date. Between the two dates of observation, there was a major rain storm, so the two dates are interchanged with before/after to indicate relation to the rain event.
 
 ### Data Loading and Cleaning
 
@@ -27,6 +30,7 @@ SPAD_Data_Raw <-
   read_excel("Oak Data Entry MCRS Field Trip.xlsx", 
              sheet = "SPAD", 
              na = "NA")
+
 ```
 
 Now to Clean! First, the soil moisture data
@@ -34,14 +38,14 @@ Now to Clean! First, the soil moisture data
 ```{r}
 Moist_Data_Raw #view the data so I remember what I need to do to clean it 
 
-#First, I need to remove all of the excess NA values at the bottom 
+#First, I need to name the new data frame for the cleaned data so it is seperate from the raw data. Then, I will remove all of the excess NA values at the bottom 
 Soil_Data <- Moist_Data_Raw |> 
   drop_na(Date) |> 
   #Now, I am only interested in the date, block, treatment, and VWC% readings (three per block)
   select(Date, Block, Treatment, VWC1_perc, VWC2_perc, VWC3_perc) |> 
   #the NR values are all from before rain event, so I'm removing them
   filter(Treatment != "NR") |> 
-  #the VWC values are currently chr, and I need them in double format
+  #the VWC values are currently chr, and I need them in double format 
   mutate(VWC1_perc= as.double(VWC1_perc)) |> 
   mutate(VWC2_perc = as.double(VWC2_perc)) |> 
   mutate(VWC3_perc = as.double(VWC3_perc)) |> 
@@ -54,19 +58,20 @@ Soil_Data <- Moist_Data_Raw |>
   ))
 
 
-#now that Ive done all of that, I also realized that I need one VWC per treatment/block combo (so each row)
+#now that Ive done all of that, I also realized that I need one VWC per treatment/block combo (so one average soil vwc for the row)
 
 Soil_Data <- Soil_Data |> 
   rowwise() |> 
   mutate(Soil_VWC = mean(c(VWC1_perc , VWC2_perc, VWC3_perc), na.rm = TRUE))
 ```
 
-Next, the SPAD data
+Next, cleaning the SPAD data
 
 ```{r}
 SPAD_Data_Raw #viewing it so I can see what needs to be done 
 
-#only include the rows for date, block, treatment, leaf 1-6, dead/alive
+#only include the columns for date, block, treatment, leaf 1-6, dead/alive, and notes
+#I left in notes because I ended up needing to reference it later when I check what values the outliers are. 
 SPAD_Data <- SPAD_Data_Raw |> 
   select(Date, Block, Treatment, Dead_Alive, Leaf1, Leaf2, Leaf3, Leaf4, Leaf5, Leaf6, Notes) |> 
   #Making date character so it'll work when I create a before/after column 
@@ -78,7 +83,7 @@ SPAD_Data <- SPAD_Data_Raw |>
   ))  |> 
   #filter out dead seedlings 
   filter(Dead_Alive == "Alive") |> 
-  #get rid of NR from this data frame as well
+  #get rid of NR from this data frame as well, since we aren't able to use them in this analysis (as per note in last data frame cleaning)
   filter(Treatment != "NR") |> 
   #now to create one SPAD reading for each sapling 
   rowwise() |> 
@@ -90,12 +95,14 @@ SPAD_Data <- SPAD_Data_Raw |>
 
 ```{r}
 #filtering out the outlier values in SPAD_Data
-#10 is just a random number that is more than the two outliers but less than the other values I wanted to keep 
+#10 is just a random value that is more than the two outliers but less than the other values I wanted to keep
+#I know they are outliers because in the notes section it says that the SPAD values taken for these seedlings were taken on brown leaves. So this is an outlier due to data collection error, as SPAD cannot be taken on brown leaves. 
+
  SPAD_Data <- SPAD_Data |> 
   filter(mean_SPAD > 10)
 ```
 
-### ANOVA
+## SPAD\~ Rain \* Microhabitat
 
 Testing the following relationship: SPAD \~ rain event \* habitat type
 
@@ -121,6 +128,8 @@ SPAD_Data |>
   geom_boxplot()
 ```
 
+From this we can already see that there is a difference in SPAD before and after the rain. However, the means on the different treatments look very similar, so there might not be a significant difference there.
+
 ```{r}
 
 # Build the linear model
@@ -142,22 +151,23 @@ Results of assumption check:
 
 - Residuals of model look good
 
-- P-value from Levene's test is .294 so it is not significant. Levene's test checks homogeneity of varience, and getting a number larger than 0.05 means we have homegeneity of variance. This means we have met out assumptions and can move on to the anova.
+- P-value from Levene's test is .312. Levene's test checks homogeneity of varience, and getting a number larger than 0.05 means we have homegeneity of variance. This means we have met out assumptions and can move on to the anova.
 
 Let's do the ANOVA!
 
 ```{r}
+#run the anova
 anova(SPAD_ANOVA_Model)
+#see the results of the anova
 summary(SPAD_ANOVA_Model)
 
 #I also want to create an aov model that I will use later in my Tukey HSD 
 SPAD_Model_aov <- aov(mean_SPAD ~ Treatment * Before_After, data = SPAD_Data)
 summary(SPAD_Model_aov)
 
-differentmodelaov <- aov(mean_SPAD ~ Treatment + Before_After, data = SPAD_Data)
 ```
 
-The results we get tells us that while the combination between Treatment and Before_After is significant, Before_After on its own is VERY significant.
+The results we get tells us that while the combination between Treatment and Before_After is significant, Before_After on its own is much more significant.
 
 Now, which treatment/date combinations are statistically different?
 
@@ -175,7 +185,7 @@ One pairs was \~0.01 to 0.02 away from being statistically significant:
 
 AC before - DT after (p = 0.060)
 
-None of the Treatment pairs (not being grouped by date) we significant.
+None of the Treatment pairs with the same before/after value had a significant difference.
 
 Before-After on its own was very significant (p= 0.003)
 
@@ -184,7 +194,7 @@ Now for the figure!
 ```{r}
 SPAD_Data |> 
   ggplot()+
-  aes(x=Treatment, y = mean_SPAD, fill = fct_rev(Before_After))+ #make the plot be for treatment, the y axis is SPAD, and its grouped by rain event 
+  aes(x=Treatment, y = mean_SPAD, fill = fct_rev(Before_After))+ #make the plot be for treatment, the y axis is SPAD, and its grouped by rain event. fct_rev to put before/after in the right order.
   geom_boxplot()+
   scale_fill_manual(values=c("Before"="skyblue", "After"="skyblue4"))+ #making the colors pretty 
   labs( y = "Leaf SPAD",
@@ -201,19 +211,17 @@ SPAD_Data |>
   aes(x= fct_rev(Before_After), y = mean_SPAD, fill = fct_rev(Before_After)) + #fct_rev makes the order of before and after how i want it to be 
   geom_boxplot() +
   scale_fill_manual(values=c("Before"="skyblue", "After"="skyblue4"))+ #pretty colors for fill 
-  expand_limits(y=0)+ #I wanted the y-axis to not cut off the bottom 20, it looked squished
+  expand_limits(y=20)+ #the y-axis does not start at 0, but it wasn't saying where it does start, so I'm using this to force it to state where it starts. When I had it expand to y=0 the graph looked too squished to see the difference. This will be noted in the caption for the graph in the paper.
   labs( y = "Leaf SPAD",
         x = "Before/After Rain Event",
         title = "SPAD and Relation to Rain Event",
-        fill = "Relation to Rain Event")#labels 
+        fill = "Relation to Rain Event")#labels for axes, title, and color legend 
   
 ```
 
-## Multivariate Regression
+## SPAD\~Soil Moisture 
 
-### 
-
-Testing for the following relationship: SPAD \~ Soil Moisture and Habitat Type
+Testing for the following relationship: SPAD \~ Soil Moisture
 
 In this section:
 
@@ -223,20 +231,20 @@ In this section:
 
 - Figure
 
-First, I need a data the SPAD data to have the soil moisture data
+First, I need ta data frame with the SPAD data and the soil data
 
 What I'm trying to tell R:
 
-Create a new column in SPAD Data
+- Create a new column in SPAD Data
 
-In that column, place values from the Soil_VWC column in Soil_Data, based on rows with matching Block AND Treatment values
+- In that column, place values from the Soil_VWC column in Soil_Data, based on rows with matching Block AND Treatment values
 
 ```{r}
 #joinging SPAD_Data and Soil_Data, to get a frame that has Soil_Data for each row. Soil VWC values have one value for each block-treatment combo, so there will be repeats in the data frame 
 
-SPAD_Soil_Data <- SPAD_Data  |> 
-  left_join(Soil_Data, by = c("Block", "Treatment", "Before_After"), relationship = "many-to-many") |> 
-  drop_na(Soil_VWC) #several NR treatments did not get soil VWC perc taken, resulting in a lot of NA values that I don't want to deal with. 
+SPAD_Soil_Data  <- SPAD_Data  |> #new data frame pulling from cleaned SPAD data
+  left_join(Soil_Data, by = c("Block", "Treatment", "Before_After"), relationship = "many-to-many") |>  #join in cleaned Soil Data, add in soil vwc by rows that match the block, treatment, and date. 
+  drop_na(Soil_VWC) #several NR treatments did not get soil VWC perc taken, so they are being removed. Also, since NR was not a treatment and we did not say what treatment each NR was found in, it isn't relevant in this analysis. 
 
 
   
@@ -252,119 +260,56 @@ SPAD_Soil_Data|>
   geom_point()+
   geom_smooth(method = "lm", se = FALSE)
 
-SPAD_Soil_Data|> 
-  ggplot()+
-  aes(x = Treatment, y = mean_SPAD)+
-  geom_boxplot()
-
-SPAD_Soil_Data |> 
-  ggplot()+
-  aes(x = Soil_VWC, y = mean_SPAD)+
-  geom_point()+
-  facet_wrap(vars(Treatment))
 ```
 
-From the box plot, it does look like there may not be a significant difference between means of treatments, but in the third graph (the scatter plot) it seems there may be a relationship between means of spad with both temp and soil vwc.
+We can see that there is some relationship between the two. It does appear to be linear, but pretty weak.
 
-```{r}
-#create a linear model for the relationship
-SPADSoillm <- lm(mean_SPAD~Soil_VWC * Treatment, data = SPAD_Soil_Data)
-
-summary(SPADSoillm) #R2 = 0.28
-
-#this gave us a VERY low R2 value, so I'm going to create a few more linear models and see if those give us better results 
-
-SPADSoillm2 <- lm(mean_SPAD ~ Soil_VWC + Treatment, data = SPAD_Soil_Data)
-SPADSoillm3 <- lm(mean_SPAD ~ Soil_VWC, data = SPAD_Soil_Data)
-SPADSoillm4 <- lm(mean_SPAD ~ Treatment, data = SPAD_Soil_Data)
-SPADSoillm5<- lm(mean_SPAD ~ Before_After * Soil_VWC, data = SPAD_Soil_Data)
-SPADSoillm6 <- lm(mean_SPAD ~ Before_After + Soil_VWC, data = SPAD_Soil_Data)
-SPADSoillm7 <- lm(mean_SPAD ~ Soil_VWC + Before_After, data = SPAD_Soil_Data)
-SPADRainlm <- lm(mean_SPAD~ Before_After, data = SPAD_Soil_Data)
-
-summary(SPADSoillm2) #R2 = 0.13
-summary(SPADSoillm3) #R2 = 0.13
-summary(SPADSoillm4) #R2 = 0.03
-summary(SPADSoillm5) #R2 = 0.15
-summary(SPADSoillm6) #R2 = 0.15
-summary(SPADSoillm7) #R2 = 0.15
-summary(SPADRainlm) #R2=0.15
-
-
-AllTheThingslm<- lm(mean_SPAD ~ Soil_VWC * Before_After * Treatment, data = SPAD_Soil_Data)
-summary(AllTheThingslm) #R2 is 0.38
-
-SPADBFlm <- lm(mean_SPAD ~ Before_After, data = SPAD_Soil_Data)
-summary(SPADBFlm) #R2 is 0.15
-
-#So, the lm that is looking at Soil VWC, rain event, AND treatment is the one that has the best line of best fit. However, for now I am going to just do the Soil plus treatment, then circle back to the everything model. 
-```
+Check normality:
 
 ```{r}
 
-summary(SPADSoillm)
-coef(SPADSoillm)["Soil_VWC"] * sd(SPAD_Soil_Data$Soil_VWC)/sd(SPAD_Soil_Data$mean_SPAD)
+hist(SPAD_Soil_Data$Soil_VWC)
+hist(SPAD_Soil_Data$mean_SPAD)
+hist(log(SPAD_Soil_Data$Soil_VWC))
 
 ```
 
-The important information here:
+For the SPAD, the histogram looks normally distributed. For the VWC it does look a little crazy, and doing a log transformation didn't fix it, but given that the sample size was so small for soil moisture compared to the sample size for SPAD, I am going to move forward.
 
-for mean_SPAD \~ Soil_VWC + Treatment
-
-R2= 0.2869
-
-p-value = 0.001
-
-F = 4.746 (5, 59)
-
-Beta coeff for Soil_VWC is -1.015 Because Treatment is a categorical variable, there is no Beta coeff for that.
-
-A figure for this!
+Check for homoscadasity
 
 ```{r}
-SPAD_Soil_Data |> 
-  ggplot()+
-  aes(x = Soil_VWC, y = mean_SPAD)+
-  geom_point()+
-  geom_smooth(method = lm, se = FALSE)+
-  facet_wrap(vars(Treatment))+
-  labs( y = "Leaf SPAD",
-        x = "Soil Moisture Percent",
-        title = "SPAD, Soil Moisture, and Microhabitat")
+SPADVWClm <- lm(mean_SPAD ~ Soil_VWC, data = SPAD_Soil_Data) #create a linear model for spad and soil vwc
+plot(SPADVWClm, which = 2) #QQ plot for linear model
+plot(SPADVWClm, which = 1) #residuals plot for linear model
 ```
 
-Circling back to the everything model (SPAD as a response of soil vwc, treatment, and rain event)
+Aside from 2 outliers, that I checked and have decided to keep, this model fits the Q-Q theoretical line nicely. I am also ok with how the fitted values on the residuals plot looks.
+
+For testing, my hypothesis are:
+
+H0: There is not a linear relationship between SPAD and soil moisture (slope = 0).
+
+HA: There is a linear relationship between SPAD and soil moisture (slope != 0).
+
+Running the test for the relationship, using the Spearman's rank test because the VWC is not normally shaped data.
 
 ```{r}
+#Spearman test
+cor.test(mean_SPAD, Soil_VWC, data = SPAD_Soil_Data, method = "spearman")
 
-summary(AllTheThingslm)
-```
-
-The importnat information here:
-
-- R2= 0.3786
-
-- p-value = 0.0042
-
-- F statistic= 2.936 (11,53)
-
-I am, unfortunately, insane enough to try to graph this. So, plots and figure time!
-
-```{r}
-plot(AllTheThingslm, 2) #I just want the QQ plot 
-
+#save the output to an object
+SPADVWCSpear <- cor.test(mean_SPAD, Soil_VWC, data = SPAD_Soil_Data, method = "spearman")
 
 ```
 
 ```{r}
-SPAD_Soil_Data |> 
-  ggplot()+
-  aes(x = Soil_VWC, y = mean_SPAD, color = fct_rev(Before_After))+
-  geom_point()+
-  scale_color_manual(values=c("Before"="skyblue", "After"="skyblue4"))+
-  facet_wrap(vars(Treatment))+
-  labs( y = "Leaf SPAD",
-        x = "Soil Moisture Percent",
-        title = "SPAD, Soil Moisture, Treatment, and Rain Event",
-        color = "Relation to Rain Event")
+#SPAD_Soil_Data |> 
+ # ggplot()+
+#  aes(x = Soil_VWC, y = mean_SPAD)+
+#  geom_point()+
+ # geom_smooth(method = lm, se = FALSE)+
+ # labs( y = "Leaf SPAD",
+  #      x = "Soil Moisture Percent",
+  #      title = "SPAD v Soil Moisture")
 ```
