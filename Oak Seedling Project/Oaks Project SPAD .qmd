@@ -102,6 +102,83 @@ SPAD_Data <- SPAD_Data_Raw |>
   filter(mean_SPAD > 10)
 ```
 
+## SPAD\~ Microhabitat and Block
+
+Testing how SPAD responds to microhabitat and block variables
+
+Formula will either be :
+
+SPAD\~Microhabitat + Block
+
+OR
+
+SPAD \~ Microhabitat \* Block
+
+I am not sure which is the better fit yet.
+
+```{r}
+#building the linear model
+SMBintlm <- lm(mean_SPAD~Block * Treatment, data = SPAD_Data)
+SMBnointlm <- lm(mean_SPAD~Block + Treatment, data = SPAD_Data)
+AIC(SMBintlm, SMBnointlm)
+```
+
+From the AIC test, we see that the linear model with no interaction is the better fit.
+
+Now to check normality of the model
+
+```{r}
+plot(SMBnointlm, which = 2) #give us the QQ plot
+ggpubr::ggqqplot(residuals(SMBnointlm)) #plot of the residuals 
+```
+
+From this we see that it passes our tests for normality, but we need to know about the homogeneity of variance.
+
+```{r}
+plot(SMBnointlm, which = 1)
+
+```
+
+The red line looks wonky, but the width around the red line looks the same across the board, so I'd say we're good! Now we can run the actual ANOVA.
+
+```{r}
+anova(SMBnointlm)
+```
+
+There was a significant difference, but it's unclear where that difference is! Time for a post-hoc test
+
+```{r}
+#create aov fuction 
+SMBnointaov <- aov(mean_SPAD~Block + Treatment, data = SPAD_Data)
+#run tukey test
+TukeyHSD(SMBnointaov)
+```
+
+From this we learn that none of the treatments are significantly different from one another. Blocks 7 and 3 are different from each other, as are 7 and 2.
+
+Lets make a figure anyway.
+
+NOTE: In all of the figures in this assignment I added the code line "expand_limits(y=20)". This is because the graph does not automatically show what the lowest tick mark on the y-axis stands for, and the y-axis does not automatically start at 0 but at 20. When I tried having it start at 0 the graph got squished, and was more difficult to read. In the captions I will include that the graph starts at 20 not 0.
+
+```{r}
+#This plot to show how the treatments differ by block
+SPAD_Data |> 
+  ggplot()+
+  aes(x=Treatment, y= mean_SPAD, fill = Block)+
+  geom_boxplot()+
+  expand_limits(y=20)+
+  labs(x="Microhabitat", y="Leaf SPAD", fill= "Block",
+       title = "Leaf SPAD as a function of Microhabitat and Block")
+
+#this one to show that block 7 is different than the others 
+SPAD_Data |> 
+  ggplot()+
+  aes(x=Block, y = mean_SPAD)+
+  geom_boxplot()+
+  expand_limits(y=20)+
+  labs(x= "Block", y= "Leaf SPAD", title= "Leaf SPAD as a function of Block")
+```
+
 ## SPAD\~ Rain \* Microhabitat
 
 Testing the following relationship: SPAD \~ rain event \* habitat type
@@ -206,8 +283,8 @@ SPAD_Data |>
 This graph does a great job at showing how all of the means are similar, with the exception of the AC Before pair. However, after the results from the ANOVA, I'd also like a graph that is just before_after without treatment being considered.
 
 ```{r}
-SPAD_Data |> 
-  ggplot() +
+
+ggplot(SPAD_Data) +
   aes(x= fct_rev(Before_After), y = mean_SPAD, fill = fct_rev(Before_After)) + #fct_rev makes the order of before and after how i want it to be 
   geom_boxplot() +
   scale_fill_manual(values=c("Before"="skyblue", "After"="skyblue4"))+ #pretty colors for fill 
@@ -219,7 +296,7 @@ SPAD_Data |>
   
 ```
 
-## SPAD\~Soil Moisture 
+## SPAD\~Soil Moisture
 
 Testing for the following relationship: SPAD \~ Soil Moisture
 
@@ -231,7 +308,7 @@ In this section:
 
 - Figure
 
-First, I need ta data frame with the SPAD data and the soil data
+First, I need a data frame with the SPAD data and the soil data
 
 What I'm trying to tell R:
 
@@ -274,7 +351,7 @@ hist(log(SPAD_Soil_Data$Soil_VWC))
 
 ```
 
-For the SPAD, the histogram looks normally distributed. For the VWC it does look a little crazy, and doing a log transformation didn't fix it, but given that the sample size was so small for soil moisture compared to the sample size for SPAD, I am going to move forward.
+For the SPAD, the histogram looks normally distributed. For the VWC it does look a little crazy, and doing a log transformation didn't fix it, but given that the sample size was so small for soil moisture compared to the sample size for SPAD, I am going to move forward. Plus, in a linear regression, as long as the response variable is normally distributed, it should be fine.
 
 Check for homoscadasity
 
@@ -292,24 +369,114 @@ H0: There is not a linear relationship between SPAD and soil moisture (slope = 0
 
 HA: There is a linear relationship between SPAD and soil moisture (slope != 0).
 
-Running the test for the relationship, using the Spearman's rank test because the VWC is not normally shaped data.
+Running the test for the relationship, using the Pearson's test since we are testing the strength of the linear relationship.
 
 ```{r}
-#Spearman test
-cor.test(mean_SPAD, Soil_VWC, data = SPAD_Soil_Data, method = "spearman")
+#Spearman test, saving the result to the object SPADVWCSpear
+PearTest<- cor.test(SPAD_Soil_Data$mean_SPAD, SPAD_Soil_Data$Soil_VWC, method = "pearson")
 
-#save the output to an object
-SPADVWCSpear <- cor.test(mean_SPAD, Soil_VWC, data = SPAD_Soil_Data, method = "spearman")
+PearTest$estimate
+PearTest$p.value
+
+
 
 ```
 
+Now, to get the values that will build our line of best fit for this relationship. We get these from the linear model we built earlier when we were checking our assumptions
+
 ```{r}
-#SPAD_Soil_Data |> 
- # ggplot()+
-#  aes(x = Soil_VWC, y = mean_SPAD)+
-#  geom_point()+
- # geom_smooth(method = lm, se = FALSE)+
- # labs( y = "Leaf SPAD",
-  #      x = "Soil Moisture Percent",
-  #      title = "SPAD v Soil Moisture")
+summary(SPADVWClm) #see what the model tells us
+slope<- coef(SPADVWClm)[2] #save slope as on object, slope = -0.2807
+intercept <- coef(SPADVWClm)[1] #save intercept as an object, intercept = 35.493
+significance <- summary(SPADVWClm)$coefficients[2,4] #save p value for significance of line as an object, p-val = 0.0034 which is great 
+rsq <- summary(SPADVWClm)$r.squared #get rsq for the line, rsq = 0.128
+
+#for the plot, I want the rsq, slope, and intercept to be rounded 
+plotrsq<-round(rsq,2)
+plotslope<-round(slope,2)
+plotint<-round(intercept,2)
+```
+
+From summary(SPADVWClm) we get the following information:
+
+Rsquared = 0.128, F(1,63) = 9.25, p = 0.00343 OR p\<0.01
+
+Plot the line
+
+```{r}
+
+ ggplot(SPAD_Soil_Data)+ #create a plot
+  aes(x = Soil_VWC, y = mean_SPAD)+ #x axis is soil mositure, y is SPAD
+  geom_point()+#plot is a scatter plot
+  geom_smooth(method = lm, se = FALSE)+ #add a line using lm method and no envelope
+  expand_limits(y=20)+ #label the bottom tick mark of y axis so its clear where it starts
+  labs( y = "Leaf SPAD",
+        x = "Soil Moisture Percent",
+        title = "Leaf SPAD and Soil Moisture")+ #label axes and title
+  geom_text(x=12, y = 45, 
+            label = paste("R-squared =", plotrsq,", y =", plotslope, "x +", plotint)) #add in line of best fit and Rsq value 
+
+```
+
+Now to export all of my plots
+
+```{r}
+
+  BlockPlot<-ggplot(SPAD_Data)+
+  aes(x=Treatment, y= mean_SPAD, fill = Block)+
+  geom_boxplot()+
+  expand_limits(y=20)+
+  labs(x="Microhabitat", y="Leaf SPAD", fill= "Block",
+       title = "Leaf SPAD as a function of Microhabitat and Block")
+  
+  SoilMoistPlot <- ggplot(SPAD_Soil_Data)+ #create a plot
+    aes(x = Soil_VWC, y = mean_SPAD)+ #x axis is soil mositure, y is SPAD
+    geom_point()+#plot is a scatter plot
+    geom_smooth(method = lm, se = FALSE)+ #add a line using lm method and no envelope
+    expand_limits(y=20)+ #label the bottom tick mark of y axis so its clear where it starts
+    labs( y = "Leaf SPAD",
+          x = "Soil Moisture Percent",
+          title = "Leaf SPAD and Soil Moisture")+ #label axes and title
+    geom_text(x=12, y = 45, 
+              label = paste("R-squared =", plotrsq,", y =", plotslope, "x +", plotint)) #add in line of best fit and Rsq value 
+  
+  SPADRainPlot<-ggplot(SPAD_Data) +
+    aes(x= fct_rev(Before_After), y = mean_SPAD, fill = fct_rev(Before_After)) + #fct_rev makes the order of before and after how i want it to be 
+    geom_boxplot() +
+    scale_fill_manual(values=c("Before"="skyblue", "After"="skyblue4"))+ #pretty colors for fill 
+    expand_limits(y=20)+ #the y-axis does not start at 0, but it wasn't saying where it does start, so I'm using this to force it to state where it starts. When I had it expand to y=0 the graph looked too squished to see the difference. This will be noted in the caption for the graph in the paper.
+    labs( y = "Leaf SPAD",
+          x = "Before/After Rain Event",
+          title = "SPAD and Relation to Rain Event",
+          fill = "Relation to Rain Event")#labels for axes, title, and color legend 
+  
+  tiff("BlockPlot.tif", width =4.5, height = 4, units = 'in', res = 300)
+  BlockPlot 
+  dev.off()  
+  
+  
+  tiff("SpadRainPlot.tif", width =4.5, height = 4, units = 'in', res = 300)
+  SPADRainPlot 
+  dev.off() 
+  
+  tiff("SoilMoistPlot.tif", width = 4.5, height = 4, units = 'in', res = 300)
+  SoilMoistPlot
+  dev.off()
+```
+
+## Summary Table 
+
+I did a lot of changes to data throughout the code that I want included in the summary (like removal of outliers and NA values), so I'm making the summary table here at the end so that is all included.
+
+```{r}
+library(knitr)
+SummaryTable <- SPAD_Soil_Data |> group_by(Treatment) |>  summarize (meanspad =mean(mean_SPAD), sdspad = sd(mean_SPAD))
+
+SumTab <- kable(SummaryTable, 
+      col.names = c ("Microhabitat", "Mean SPAD", "Std. Dev."))
+
+library(kableExtra)
+SumTab |>
+  kbl(caption = "Mean SPAD by Microhabitat") |>
+  kable_classic(full_width = F, html_font = "Cambria")
 ```
