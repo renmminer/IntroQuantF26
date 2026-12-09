@@ -477,7 +477,7 @@ Now to export all of my plots
   dev.off()
 ```
 
-## Summary Table 
+## Summary Table
 
 I did a lot of changes to data throughout the code that I want included in the summary (like removal of outliers and NA values), so I'm making the summary table here at the end so that is all included.
 
