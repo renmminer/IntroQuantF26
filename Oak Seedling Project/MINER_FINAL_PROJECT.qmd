@@ -114,16 +114,17 @@ OR
 
 SPAD \~ Microhabitat \* Block
 
-I am not sure which is the better fit yet.
+I am not sure which is the better fit yet, so I will create a model for both and then compare them to determine the best fit.
 
 ```{r}
-#building the linear model
+#building the linear models
 SMBintlm <- lm(mean_SPAD~Block * Treatment, data = SPAD_Data)
 SMBnointlm <- lm(mean_SPAD~Block + Treatment, data = SPAD_Data)
+#compare them using AIC 
 AIC(SMBintlm, SMBnointlm)
 ```
 
-From the AIC test, we see that the linear model with no interaction is the better fit.
+From the AIC test, we see that the linear model with no interaction is the better fit, as it has the lower AIC value.
 
 Now to check normality of the model
 
@@ -132,20 +133,23 @@ plot(SMBnointlm, which = 2) #give us the QQ plot
 ggpubr::ggqqplot(residuals(SMBnointlm)) #plot of the residuals 
 ```
 
-From this we see that it passes our tests for normality, but we need to know about the homogeneity of variance.
+The Q-Q plot closely follows the dotted line, and the residuals plot stays within the grey envelope of standard error. From this we see that it passes our tests for normality, but we need to know about the homogeneity of variance.
 
 ```{r}
+#for homogeneity of variance, we need to see how the residuals vary from the expected values 
 plot(SMBnointlm, which = 1)
 
 ```
 
-The red line looks wonky, but the width around the red line looks the same across the board, so I'd say we're good! Now we can run the actual ANOVA.
+The red line looks wonky, but the width around the red line looks the same across the board. This means the variance of values on the left is the same width of variance of the values on the right, so I'd say we're good! Now we can run the actual ANOVA.
 
 ```{r}
 anova(SMBnointlm)
 ```
 
-There was a significant difference, but it's unclear where that difference is! Time for a post-hoc test
+There was a significant difference between the blocks (as seen in the p value below 0.05). The treatment was not significant, but it was close to the threshold! So I will continue to look at treatment in the the next analysis, because of how close it was to the threshold. (I am assuming it might still interact with other predictor variables even if alone it was not significant).
+
+Next for the post-hoc test
 
 ```{r}
 #create aov fuction 
@@ -154,9 +158,9 @@ SMBnointaov <- aov(mean_SPAD~Block + Treatment, data = SPAD_Data)
 TukeyHSD(SMBnointaov)
 ```
 
-From this we learn that none of the treatments are significantly different from one another. Blocks 7 and 3 are different from each other, as are 7 and 2.
+From this we learn that none of the treatments are significantly different from one another. Blocks 7 and 3 are different from each other, as are 7 and 2. We did expect this, as blocks 2 and 3 were sampled before the rain and 7 was sampled after. So, this is likely due more to the before_after variable than the blocking. We will explore this more when we look at SPAD\~Before/after.
 
-Lets make a figure anyway.
+Even though it was not significant, we will still make a figure, so we can visualize what that looks like.
 
 NOTE: In all of the figures in this assignment I added the code line "expand_limits(y=20)". This is because the graph does not automatically show what the lowest tick mark on the y-axis stands for, and the y-axis does not automatically start at 0 but at 20. When I tried having it start at 0 the graph got squished, and was more difficult to read. In the captions I will include that the graph starts at 20 not 0.
 
@@ -164,19 +168,19 @@ NOTE: In all of the figures in this assignment I added the code line "expand_lim
 #This plot to show how the treatments differ by block
 SPAD_Data |> 
   ggplot()+
-  aes(x=Treatment, y= mean_SPAD, fill = Block)+
+  aes(x=Treatment, y= mean_SPAD, fill = Block)+ #x axis is treatment, y is SPAD, and the boxplots will also be seperated by block)
   geom_boxplot()+
-  expand_limits(y=20)+
+  expand_limits(y=20)+ #see note above this code chunk
   labs(x="Microhabitat", y="Leaf SPAD", fill= "Block",
-       title = "Leaf SPAD as a function of Microhabitat and Block")
+       title = "Leaf SPAD as a function of Microhabitat and Block") # axis labels and titles and legend label to make this pretty! Captions will be typed directly into the paper for simplicity of formatting. 
 
 #this one to show that block 7 is different than the others 
 SPAD_Data |> 
   ggplot()+
-  aes(x=Block, y = mean_SPAD)+
+  aes(x=Block, y = mean_SPAD)+ #x axis is treatment, y is SPAD
   geom_boxplot()+
-  expand_limits(y=20)+
-  labs(x= "Block", y= "Leaf SPAD", title= "Leaf SPAD as a function of Block")
+  expand_limits(y=20)+ #see note above this code chunk
+  labs(x= "Block", y= "Leaf SPAD", title= "Leaf SPAD as a function of Block") #labels and a title! 
 ```
 
 ## SPAD\~ Rain \* Microhabitat
@@ -198,7 +202,7 @@ In this section:
 Assumptions Check
 
 ```{r}
-#visualizing the data 
+#visualizing the data so I know what it looks like
 SPAD_Data |> 
   ggplot()+
   aes(x=Treatment, y = mean_SPAD, fill = Before_After)+
@@ -206,6 +210,8 @@ SPAD_Data |>
 ```
 
 From this we can already see that there is a difference in SPAD before and after the rain. However, the means on the different treatments look very similar, so there might not be a significant difference there.
+
+I am going to create a linear model looking at treatment and date as predictors for SPAD to explore further.
 
 ```{r}
 
@@ -215,10 +221,10 @@ SPAD_ANOVA_Model  <- lm(mean_SPAD ~ Treatment * Before_After, data = SPAD_Data)
 plot(SPAD_ANOVA_Model, which = 2)
 # Create a QQ plot of residuals
 ggpubr::ggqqplot(residuals(SPAD_ANOVA_Model))
-
-#run LAvene's test for homogeneity of variance 
+#look at the spread of the residuals
 plot(SPAD_ANOVA_Model, which = 1)
 
+#Levene test to see homogeneity of variance
 SPAD_Data |>  rstatix::levene_test(mean_SPAD ~ Treatment*Before_After)
 
 
@@ -228,7 +234,7 @@ Results of assumption check:
 
 - Residuals of model look good
 
-- P-value from Levene's test is .312. Levene's test checks homogeneity of varience, and getting a number larger than 0.05 means we have homegeneity of variance. This means we have met out assumptions and can move on to the anova.
+- Levene's test checks homogeneity of varience, and getting a number larger than 0.05 means we have homegeneity of variance. This means we have met out assumptions and can move on to the anova.
 
 Let's do the ANOVA!
 
@@ -280,7 +286,7 @@ SPAD_Data |>
         fill = "Relation to Rain Event") #labs is giving us labels on our graph 
 ```
 
-This graph does a great job at showing how all of the means are similar, with the exception of the AC Before pair. However, after the results from the ANOVA, I'd also like a graph that is just before_after without treatment being considered.
+This graph does a great job at showing how all of the means are similar, with the exception of the AC Before box. However, after the results from the ANOVA, I'd also like a graph that is just before_after without treatment being considered.
 
 ```{r}
 
@@ -330,7 +336,7 @@ SPAD_Soil_Data  <- SPAD_Data  |> #new data frame pulling from cleaned SPAD data
 Assumptions/Normality Tests
 
 ```{r}
-#Visualize the relationshiop 
+#Visualize the relationship so I know what I'm working with 
 SPAD_Soil_Data|> 
   ggplot()+
   aes(x = Soil_VWC, y = mean_SPAD)+
@@ -344,9 +350,11 @@ We can see that there is some relationship between the two. It does appear to be
 Check normality:
 
 ```{r}
-
+#shape of soil moisture data
 hist(SPAD_Soil_Data$Soil_VWC)
+#shape of SPAD
 hist(SPAD_Soil_Data$mean_SPAD)
+#soil moisture was weird, so lets see if it changes with a log transformation
 hist(log(SPAD_Soil_Data$Soil_VWC))
 
 ```
@@ -363,6 +371,8 @@ plot(SPADVWClm, which = 1) #residuals plot for linear model
 
 Aside from 2 outliers, that I checked and have decided to keep, this model fits the Q-Q theoretical line nicely. I am also ok with how the fitted values on the residuals plot looks.
 
+Testing Time!
+
 For testing, my hypothesis are:
 
 H0: There is not a linear relationship between SPAD and soil moisture (slope = 0).
@@ -372,7 +382,7 @@ HA: There is a linear relationship between SPAD and soil moisture (slope != 0).
 Running the test for the relationship, using the Pearson's test since we are testing the strength of the linear relationship.
 
 ```{r}
-#Spearman test, saving the result to the object SPADVWCSpear
+#Pearsons test test, saving the result to the object PearTest
 PearTest<- cor.test(SPAD_Soil_Data$mean_SPAD, SPAD_Soil_Data$Soil_VWC, method = "pearson")
 
 PearTest$estimate
@@ -381,6 +391,8 @@ PearTest$p.value
 
 
 ```
+
+So we can see that the relationship is a weak (because 0.35 is pretty far from being 1) negative relationship. From the p-value, we know the relationship isn't due to random chance.
 
 Now, to get the values that will build our line of best fit for this relationship. We get these from the linear model we built earlier when we were checking our assumptions
 
@@ -391,10 +403,11 @@ intercept <- coef(SPADVWClm)[1] #save intercept as an object, intercept = 35.493
 significance <- summary(SPADVWClm)$coefficients[2,4] #save p value for significance of line as an object, p-val = 0.0034 which is great 
 rsq <- summary(SPADVWClm)$r.squared #get rsq for the line, rsq = 0.128
 
-#for the plot, I want the rsq, slope, and intercept to be rounded 
+#for the plot, I want the rsq, slope, and intercept to be rounded. Later in the summary table making I will also want the p-value to be rounded to 4 digits. 
 plotrsq<-round(rsq,2)
 plotslope<-round(slope,2)
 plotint<-round(intercept,2)
+plotsig<-round(significance, 4)
 ```
 
 From summary(SPADVWClm) we get the following information:
@@ -470,13 +483,35 @@ I did a lot of changes to data throughout the code that I want included in the s
 
 ```{r}
 library(knitr)
-SummaryTable <- SPAD_Soil_Data |> group_by(Treatment) |>  summarize (meanspad =mean(mean_SPAD), sdspad = sd(mean_SPAD))
+
+#information for SPAD 
+SummaryTable <- SPAD_Soil_Data |> group_by(Treatment) |>  summarize (meansoil = mean(Soil_VWC), sdsoil = sd(Soil_VWC), meanspad =mean(mean_SPAD), sdspad = sd(mean_SPAD))
 
 SumTab <- kable(SummaryTable, 
-      col.names = c ("Microhabitat", "Mean SPAD", "Std. Dev."))
+      col.names = c ("Microhabitat", "Mean Soil VWC", "VWC Std. Dev.", "Mean SPAD", "SPAD Std. Dev."))
 
 library(kableExtra)
-SumTab |>
-  kbl(caption = "Mean SPAD by Microhabitat") |>
+SumStatsTab <- SumTab |>
+  kbl(caption = "SPAD and Soil Moisture Percent by Microhabitat") |>
   kable_classic(full_width = F, html_font = "Cambria")
+
+
+#table results of tests done on soil data 
+#Line of best fit equation 
+plotequ <- paste("y =", plotslope, "x +", plotint)
+
+results <- cbind(plotrsq, plotslope, plotint, plotequ, plotsig)
+regresults <- kable(results, caption = "Regression Results for SPAD~Soil Moisture",
+      col.names=c("R-squared", "Slope", "Y-Intercept", "Full Equation", "P-Value")) |> 
+  kable_classic(full_width = F, html_font = "Cambria")
+
+```
+
+```{r}
+#View Summary Stats Table
+SumStatsTab
+#note: the table was much easier to read when it wasn't in html format, so I likely will reformat the html version using word text editor
+
+#View SPAD~Soil Regression Results Table
+regresults
 ```
